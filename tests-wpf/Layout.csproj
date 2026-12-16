@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <OutputType>Exe</OutputType>
+    <StartupObject>Shiji.LayoutCheck</StartupObject>
+    <FrameworkPathOverride Condition="Exists('../.build/sdk/net48/build/.NETFramework/v4.8/mscorlib.dll')">$(MSBuildProjectDirectory)/../.build/sdk/net48/build/.NETFramework/v4.8</FrameworkPathOverride>
+    <AutomaticallyUseReferenceAssemblyPackages Condition="'$(FrameworkPathOverride)' != ''">false</AutomaticallyUseReferenceAssemblyPackages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../app/*.cs"/>
+    <EmbeddedResource Include="../app/hills.jpg" LogicalName="hills.jpg"/>
+    <Reference Include="System.Printing;ReachFramework;PresentationCore;PresentationFramework;WindowsBase;System.Xaml;System.Windows.Forms;System.Drawing;System.Runtime.Serialization;System.IO.Compression;System.IO.Compression.FileSystem" />
+  </ItemGroup>
+</Project>

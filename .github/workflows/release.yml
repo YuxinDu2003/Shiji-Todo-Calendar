@@ -1,0 +1,51 @@
+name: 生成 Windows 发布草稿
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 测试并编译
+        run: bash build.sh
+      - name: 打包便携版并校验
+        id: package
+        run: |
+          python3 - <<'PY'
+          import os, re, zipfile
+          from pathlib import Path
+          from xml.etree import ElementTree
+          version = ElementTree.parse('app/Shiji.csproj').findtext('PropertyGroup/Version')
+          if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
+              raise ValueError('请使用三段式版本号')
+          if not Path('使用说明.txt').read_text().startswith('拾记 ' + version + ' '):
+              raise ValueError('使用说明的版本号与项目不一致')
+          names = ['拾记.exe', '拾记.exe.config', '使用说明.txt', 'LICENSE']
+          with zipfile.ZipFile('Shiji-Windows.zip', 'w', zipfile.ZIP_DEFLATED) as out:
+              for name in names:
+                  out.write(Path('dist/拾记') / name, '拾记/' + name)
+          with zipfile.ZipFile('Shiji-Windows.zip') as bundle:
+              assert bundle.testzip() is None
+              assert bundle.namelist() == ['拾记/' + name for name in names]
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('tag=v' + version, file=output)
+          PY
+          sha256sum Shiji-Windows.zip > SHA256SUMS.txt
+      - name: 创建草稿，等待维护者检查并发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.package.outputs.tag }}
+        run: |
+          gh release create "$TAG" Shiji-Windows.zip SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title "拾记 $TAG" \
+            --notes "Windows 11 用户请下载 Shiji-Windows.zip，解压后运行拾记.exe。升级前请导出完整备份并退出旧版。更新内容见 [更新日志](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md)。"

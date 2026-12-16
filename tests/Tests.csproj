@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>
+<ItemGroup><Compile Include="../app/Store.cs;../app/Planner.cs;../app/History.cs;../app/YearData.cs;../app/Trash.cs"/></ItemGroup>
+</Project>
