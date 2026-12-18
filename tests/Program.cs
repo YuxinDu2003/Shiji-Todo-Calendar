@@ -567,6 +567,7 @@ try
             "隐私和动态背景偏好可持久化，兼容旧设置");
     }
     TrashChecks.Run(root, Check);
+    CreationChecks.Run(root, Check);
     for (int i = 0; i < 240; i++)
     {
         DateTime d = date.AddMonths(i), start = CalendarMath.Start(d);

@@ -132,7 +132,12 @@ partial class Home
         var commands = new WrapPanel();
         foreach (var item in new UIElement[] { Txt(t.Day.ToString("yyyy.MM.dd"), 13, Muted), toggle.Space(10), edit, remove })
             commands.Children.Add(item);
-        var top = Col(title, FullText(t.Details, 13, Muted).Space(0, 6), actions, commands.Space(0, 10), Rule());
+        var top = Col(title, FullText(t.Details, 13, Muted).Space(0, 6));
+        if (!Opt.HideCreationTime && t.CreatedAt.HasValue)
+            top.Children.Add(Txt(t.CreationHint, 13, Muted).Space(0, 4));
+        top.Children.Add(actions);
+        top.Children.Add(commands.Space(0, 10));
+        top.Children.Add(Rule());
         var heading = Docked(Txt($"心 笺    {t.Notes.Count} 则", 18, Green, true), (Dock.Right, Btn("＋  写心笺", () => Compose(w, t, null), Green, White)));
         var items = Col();
         var restore = NoteUndo(w, items, t, null);
@@ -142,7 +147,9 @@ partial class Home
         if (t.Notes.Count == 0) items.Children.Add(Txt("写下此刻的所思所想……", 15, Muted).Space(5, 25));
         foreach (var n in t.Notes) items.Children.Add(Card(w, n, true));
         var section = Box(Col(heading, items.Space(0, 10)), Clear);
-        w.Content = Scroll(Col(top, section)).Space(22, 20);
+        var scroll = Scroll(Col(top, section)).Space(22, 20);
+        detailShelf.Attach(w, t.Id, scroll);
+        w.Content = scroll;
         ProtectedDialog(w, restore, section);
     }
     UIElement Card(Window owner, Memo n, bool detail)

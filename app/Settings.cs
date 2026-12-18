@@ -44,6 +44,15 @@ partial class Home
         Setting("圆满动效    ·    当天首次全部完成时播放", Row(
             Btn("预览", () => Festival.Play(stage, Season, false)).Space(8),
             Switch(!Opt.QuietBloom, on => { Opt.QuietBloom = !on; SaveOptions(); Draw(); })));
+        Setting("显示待办创建时间", Switch(!Opt.HideCreationTime, on =>
+        {
+            Opt.HideCreationTime = !on; SaveOptions(); Draw(); widget?.Draw();
+        }));
+        list.Children.Add(FullText("清单和小窗显示首次保存的时分。关闭只隐藏时间，提醒仍然有效。旧记录没有创建时间时留空。", 13, Muted).Space(6, 5));
+        Setting("默认展开标签和截止日期", Switch(Opt.ExpandTaskDetails, on =>
+        {
+            Opt.ExpandTaskDetails = on; SaveOptions(); Draw();
+        }));
         Setting("待办标签", Btn("管理标签", () => ManageTags(this), Tint));
         Setting("动态背景    ·    云雾流动与星光明灭", Switch(!Opt.StillBackground, on =>
         {
@@ -158,6 +167,7 @@ partial class Home
         var open = new OpenFileDialog { InitialDirectory = Db.Backups, Filter = "拾记备份|*.zip;*.db" };
         if (open.ShowDialog(this) != true || !Ask(this, "用备份替换当前记录？现有数据将保留在 backups 文件夹下。")) return;
         Db.Restore(open.FileName);
+        detailShelf.Reset();
         widget?.Close(); widget = null;
         Opt = Options.Load(Db.Settings);
         Db.Populate(today); LoadCover(); SetQuick(Opt.Quick); ApplyTheme(); EnableWidget(Opt.Widget);

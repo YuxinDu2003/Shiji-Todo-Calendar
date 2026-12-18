@@ -17,6 +17,7 @@ public class Options
     public static bool ValidRetention(int days) => days == 7 || days == 30 || days == 90 || days == -1;
     public int Layout, ThemeVersion, LightMode;
     public bool QuietBloom, StillBackground, PrivateNotes;
+    public bool HideCreationTime, ExpandTaskDetails;
     public string LastBloom;
 
     // Zero is automatic, including for settings written before this preference existed.
@@ -81,6 +82,9 @@ class Todo
     public long Id;
     public string Title;
     public DateTime Day;
+    public DateTimeOffset? CreatedAt;
+    public string CreationTime => CreatedAt?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "";
+    public string CreationHint => CreatedAt.HasValue ? "创建于 " + CreatedAt.Value.ToString("yyyy.MM.dd HH:mm", CultureInfo.InvariantCulture) : "";
     public bool Done, Sent;
     public string Tag, Alarm, Due, Origin;
     public int Color, State, Priority, Seconds, Cycle;
@@ -96,7 +100,7 @@ class Todo
         3 => $"每月 {MonthDay} 日",
         _ => Cycles[Cycle]
     };
-    public string Details => string.Join("   ", new[] { Tag, Status, Priorities[Priority] + "优先级", Cycle > 0 ? Frequency : "", Alarm, Due != "" ? "截止 " + Due : "", Seconds > 0 ? "专注 " + TimeSpan.FromSeconds(Seconds).ToString(@"hh\:mm\:ss") : "" }.Where(v => v != ""));
+    public string Details => string.Join("   ", new[] { Tag, Status, Priorities[Priority] + "优先级", Cycle > 0 ? Frequency : "", string.IsNullOrEmpty(Alarm) ? "" : "提醒 " + Alarm, Due != "" ? "截止 " + Due : "", Seconds > 0 ? "专注 " + TimeSpan.FromSeconds(Seconds).ToString(@"hh\:mm\:ss") : "" }.Where(v => v != ""));
     public List<Memo> Notes = new();
 }
 
@@ -232,7 +236,8 @@ sealed partial class Store
             {
                 var fields = live.Run("PRAGMA table_info(rules)");
                 version = fields.Count == 0 ? "1.2" : !fields.Any(r => r[1] == "weekdays") ? "1.3" :
-                    live.Run("PRAGMA table_info(flags)").Any(r => r[1] == "removedOn") ? null : "1.5";
+                    !live.Run("PRAGMA table_info(flags)").Any(r => r[1] == "removedOn") ? "1.5" :
+                    !fields.Any(r => r[1] == "createdAt") || !live.Run("PRAGMA table_info(tasks)").Any(r => r[1] == "createdAt") ? "1.6.0" : null;
             }
             if (version != null) File.Copy(Database, Path.Combine(Backups, $"before-{version}-" + DateTime.Now.ToString("yyyyMMdd-HHmmssfff") + ".db"));
         }
@@ -257,12 +262,14 @@ sealed partial class Store
         Tags = db.Run("SELECT name,color FROM labels ORDER BY name").ToDictionary(r => r[0], r => int.Parse(r[1]));
         RemovedNotes = new List<Memo>();
         var all = db.Run(@"SELECT t.id,t.title,t.day,t.done,t.tag,t.priority,t.alarm,t.sent,t.state,t.due,t.series,t.origin,t.seconds,
-                coalesce(r.cycle,0),r.start,r.stop,r.weekdays,r.monthday FROM tasks t LEFT JOIN rules r ON r.id=t.series AND r.active=1
+                coalesce(r.cycle,0),r.start,r.stop,r.weekdays,r.monthday,t.createdAt FROM tasks t LEFT JOIN rules r ON r.id=t.series AND r.active=1
                 ORDER BY day, CASE WHEN rankno=0 THEN 2147483647 ELSE rankno END,t.priority DESC,t.id")
             .Select(r => new Todo
             {
                 Id = long.Parse(r[0]),
                 Title = r[1],
+                CreatedAt = string.IsNullOrEmpty(r[18]) ? (DateTimeOffset?)null :
+                    DateTimeOffset.ParseExact(r[18], "O", CultureInfo.InvariantCulture, DateTimeStyles.None),
                 Day = DateTime.ParseExact(r[2], "yyyy-MM-dd", CultureInfo.InvariantCulture),
                 Done = r[3] == "1",
                 Tag = r[4],
@@ -331,12 +338,15 @@ sealed partial class Store
     }
     static bool ValidImage(string f) => Guid.TryParseExact(Path.GetFileNameWithoutExtension(f), "N", out _) && Path.GetExtension(f) == ".png" && f.Length == 36;
     public string Picture(string name) => Path.Combine(Images, name);
+    // Store the wall clock and offset at first save, even for a different planned day.
+    static string CreationStamp() => DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture);
+
     public long SaveTask(long id, string title, DateTime day)
     {
         if (string.IsNullOrWhiteSpace(title)) throw new ArgumentException("请填写待办名称");
         using var db = new Sql(Database);
         string d = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        if (id == 0) db.Run("INSERT INTO tasks(title,day) VALUES(?,?)", title.Trim(), d);
+        if (id == 0) db.Run("INSERT INTO tasks(title,day,createdAt) VALUES(?,?,?)", title.Trim(), d, CreationStamp());
         else db.Run("UPDATE tasks SET title=?,day=? WHERE id=?", title.Trim(), d, id);
         return id == 0 ? db.Last : id;
     }

@@ -4,6 +4,9 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using System.Runtime.InteropServices;
 
 namespace Shiji;
 
@@ -33,6 +36,67 @@ static class LayoutCheck
             "时间被挤出可用宽度");
     }
 
+    [DllImport("user32.dll")]
+    static extern bool IsWindowEnabled(IntPtr hwnd);
+
+    static void CheckDetailMinimize(Window host)
+    {
+        var item = new Todo { Id = 42, Title = "收起后仍能使用主窗口" };
+        var tasks = new List<Todo> { item };
+        Todo restored = null;
+        var shelf = new DetailShelf(() => tasks, t => restored = t);
+        host.Content = Ui.Docked(new Grid(), (Dock.Bottom, shelf));
+        var state = host.WindowState;
+        bool timedOut = false;
+        double restoredOffset = -1;
+        void Open(bool minimize)
+        {
+            var w = Ui.Dialog(host, "详情测试", 480, 350);
+            w.Opacity = 0;
+            var scroll = Ui.Scroll(new Border { Height = 1600 });
+            w.Content = scroll;
+            shelf.Attach(w, item.Id, scroll);
+            var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+            timeout.Tick += (_, _) => { timeout.Stop(); timedOut = true; w.Close(); };
+            w.ContentRendered += (_, _) =>
+            {
+                if (minimize)
+                {
+                    scroll.ScrollToVerticalOffset(180);
+                    scroll.UpdateLayout();
+                    SystemCommands.MinimizeWindow(w);
+                }
+                else
+                {
+                    scroll.UpdateLayout();
+                    restoredOffset = scroll.VerticalOffset;
+                    w.Close();
+                }
+            };
+            timeout.Start();
+            try { w.ShowDialog(); }
+            finally { timeout.Stop(); }
+            host.UpdateLayout();
+        }
+        Open(true);
+        Check(!timedOut && host.IsVisible && host.WindowState == state &&
+            IsWindowEnabled(new WindowInteropHelper(host).Handle) && shelf.IsVisible,
+            "详情最小化后主窗口应保持可用，底部应显示恢复入口");
+        tasks[0] = new Todo { Id = item.Id, Title = "更新后的标题" };
+        var card = (Border)((StackPanel)shelf.Content).Children[0];
+        var resume = (Button)((StackPanel)card.Child).Children[0];
+        resume.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(restored == tasks[0], "恢复详情时应获取最新数据");
+        Open(false);
+        Check(!timedOut && !shelf.IsVisible && Math.Abs(restoredOffset - 180) < 2,
+            "恢复详情应回到收起前的滚动位置");
+        Open(true);
+        tasks.Clear();
+        shelf.Refresh();
+        Check(!timedOut && !shelf.IsVisible, "删除待办后清理对应的恢复入口");
+        Console.WriteLine("PASS Windows detail minimize, restore and owner input");
+    }
+
     [STAThread]
     static void Main()
     {
@@ -41,6 +105,7 @@ static class LayoutCheck
         host.Show();
         try
         {
+            CheckDetailMinimize(host);
             foreach (bool small in new[] { false, true })
             foreach (bool done in new[] { false, true })
             {
@@ -92,6 +157,40 @@ static class LayoutCheck
                             "宽窗口里的短标签与时间距离过大");
                     }
                 }
+                task.CreatedAt = new DateTimeOffset(2026, 12, 19, 22, 36, 0, TimeSpan.FromHours(8));
+                foreach (bool show in new[] { true, false })
+                foreach (string reminder in new[] { "15:30", "" })
+                foreach (int width in new[] { 205, 360 })
+                {
+                    task.Alarm = reminder;
+                    var details = Ui.TaskLine(task, true, small, show);
+                    details.Width = width;
+                    host.Content = details;
+                    host.UpdateLayout();
+                    var texts = Texts(details).ToList();
+                    var created = texts.SingleOrDefault(t => t.Text == "22:36");
+                    Check((created != null) == show, "创建时间开关与实际显示不符");
+                    if (show)
+                    {
+                        var tag = (Border)texts.Single(t => t.Text == task.Tag).Parent;
+                        var right = tag.TranslatePoint(new Point(tag.ActualWidth, 0), details);
+                        var point = created.TranslatePoint(new Point(), details);
+                        Check(Math.Abs(point.X - right.X - 6) <= 2 && Math.Abs(point.Y - right.Y) <= 3 &&
+                            point.X + created.ActualWidth <= width + 1 && created.TextTrimming == TextTrimming.None &&
+                            (string)created.ToolTip == task.CreationHint, "创建时分应紧挨标签右侧并能显示完整日期");
+                    }
+                    if (reminder != "")
+                    {
+                        CheckClock(details, task);
+                        if (show)
+                        {
+                            var alarm = texts.Single(t => t.Text == reminder);
+                            Check(texts.Any(t => t.Text == "提醒") && alarm.TranslatePoint(new Point(), details).Y >=
+                                created.TranslatePoint(new Point(0, created.ActualHeight), details).Y - 1, "提醒需独立标识并与创建时间分行");
+                        }
+                    }
+                }
+                task.Alarm = "23:59";
                 var month = new MonthView(task.Day, new[] { task }, _ => { }, small, Array.Empty<Memo>().ToLookup(n => n.Day));
                 month.Width = small ? 445 : 530;
                 host.Content = month;

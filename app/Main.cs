@@ -47,6 +47,7 @@ partial class Home : Window
     readonly Forms.NotifyIcon tray = new();
     readonly Grid content = new(), stage = new();
     readonly DockPanel shell;
+    readonly DetailShelf detailShelf;
     StackPanel nav = Row();
     Button launch;
     long displayedRevision;
@@ -73,7 +74,8 @@ partial class Home : Window
         UseLayoutRounding = true;
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
         LoadCover();
-        shell = Docked(content.Space(22, 15), (Dock.Top, BuildHeader()));
+        detailShelf = new DetailShelf(() => Db.Items, OpenTask);
+        shell = Docked(content.Space(22, 15), (Dock.Top, BuildHeader()), (Dock.Bottom, detailShelf));
         stage.Children.Add(shell);
         Content = stage;
         PreviewKeyDown += QuickKeys;
@@ -263,6 +265,7 @@ partial class Home : Window
     void Draw()
     {
         UpdateActions();
+        detailShelf.Refresh();
         bool changed = page != shownPage;
         if (page == 0) Db.Populate(selected);
         DateTime month = CalendarMath.First(selected);
@@ -397,7 +400,7 @@ partial class Home : Window
                 Db.Toggle(t.Id); RefreshData(t.Done ? null : t.Day, small);
             });
             box.VerticalAlignment = VerticalAlignment.Top;
-            var entry = LeftButton(TaskLine(t, late, small), () => OpenTask(t));
+            var entry = LeftButton(TaskLine(t, late, small, !Opt.HideCreationTime), () => OpenTask(t));
             entry.Padding = new Thickness(4, 7, 4, 7);
             DragSource(entry, t, () => OpenTask(t));
             var row = Docked(entry, (Dock.Left, box)).Space(0, 2);

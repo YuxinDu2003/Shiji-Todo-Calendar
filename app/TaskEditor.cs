@@ -231,7 +231,7 @@ partial class Home
 
         var more = Col(Field("标签", TagField(w, task, out var tag, out var color)),
             Field("截止日期", Row(DateButton(() => due, d => due = d, "不设截止日"), Txt("仅本次", 12, Muted).Space(10))));
-        bool expanded = !string.IsNullOrEmpty(task?.Tag) || due.HasValue;
+        bool expanded = Opt.ExpandTaskDetails;
         Button details = null;
         details = Btn("", () => { expanded = !expanded; update(); if (expanded) more.BringIntoView(); }, Clear, Green, 13);
         details.HorizontalAlignment = HorizontalAlignment.Left;
@@ -268,7 +268,8 @@ partial class Home
             monthDay.Content = number + " 日    ▾";
             monthHint.Visibility = Visible(number >= 29);
             preview.Visibility = Visible(Repeating() || series && !future);
-            details.Content = expanded ? "▴   收起标签和截止日期" : "▾   标签和截止日期";
+            details.Content = expanded ? "▴   收起标签和截止日期" : "▾   标签和截止日期" +
+                (!string.IsNullOrWhiteSpace(tag()) || due.HasValue ? "  ·  已设置" : "");
             more.Visibility = Visible(expanded);
             ShowPreview();
             w.Height = Math.Min(w.MaxHeight, 555 + (series ? 52 : 0) + (Repeating() ? 28 : 0) +

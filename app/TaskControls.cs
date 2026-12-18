@@ -32,10 +32,12 @@ static partial class Ui
         return clock;
     }
 
-    public static FrameworkElement TaskLine(Todo task, bool late, bool small)
+    public static FrameworkElement TaskLine(Todo task, bool late, bool small, bool showCreation = true)
     {
+        bool created = showCreation && task.CreatedAt.HasValue;
+        bool reminder = !string.IsNullOrEmpty(task.Alarm);
         var title = FullText(task.Title, 14, task.Done ? Muted : Ink);
-        var hint = FullText(task.Details + "\n点击查看详情，按住拖到插入线处或拖至其他日期", 13);
+        var hint = FullText(task.Details + (created ? "\n" + task.CreationHint : "") + "\n点击查看详情，按住拖到插入线处或拖至其他日期", 13);
         hint.MaxWidth = 360;
         title.ToolTip = hint;
         if (task.Done) title.TextDecorations = TextDecorations.Strikethrough;
@@ -46,7 +48,7 @@ static partial class Ui
 
         // Keep the tag flush with the clock. Only the middle column wraps the
         // tag, so the clock always gets its full natural width.
-        if (late || task.Notes.Count > 0 || task.Tag != "" || task.Alarm != "")
+        if (late || task.Notes.Count > 0 || task.Tag != "" || created || reminder)
         {
             var details = new Grid { Margin = new Thickness(0, 4, 0, 0) };
             details.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -69,15 +71,29 @@ static partial class Ui
                 Grid.SetColumn(tag, 1);
                 details.Children.Add(tag);
             }
-            if (task.Alarm != "")
+            if (created || reminder)
             {
-                var clock = AlarmText(task, 13);
+                var clock = created ? Txt(task.CreationTime, 13, Muted) : AlarmText(task, 13);
+                if (created)
+                {
+                    clock.TextTrimming = TextTrimming.None;
+                    clock.TextWrapping = TextWrapping.NoWrap;
+                    clock.ToolTip = task.CreationHint;
+                    AutomationProperties.SetName(clock, task.CreationHint);
+                }
                 clock.Margin = new Thickness(4, 2, 2, 1);
                 clock.VerticalAlignment = VerticalAlignment.Top;
                 Grid.SetColumn(clock, 2);
                 details.Children.Add(clock);
             }
             content.Children.Add(details);
+            if (created && reminder)
+            {
+                var alarm = Row(Txt("提醒", 12, Muted).Space(5), AlarmText(task, 13));
+                alarm.HorizontalAlignment = HorizontalAlignment.Right;
+                alarm.Margin = new Thickness(0, 2, 2, 0);
+                content.Children.Add(alarm);
+            }
         }
         return Docked(content, (Dock.Left, priority));
     }

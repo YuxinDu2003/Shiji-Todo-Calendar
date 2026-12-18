@@ -71,7 +71,7 @@ sealed partial class Store
     {
         db.Run("BEGIN IMMEDIATE");
         var columns = db.Run("PRAGMA table_info(tasks)").Select(x => x[1]).ToList();
-        foreach (var name in new[] { "tag", "alarm", "due", "origin" })
+        foreach (var name in new[] { "tag", "alarm", "due", "origin", "createdAt" })
             if (!columns.Contains(name)) db.Run($"ALTER TABLE tasks ADD COLUMN {name} TEXT NOT NULL DEFAULT ''");
         foreach (var name in new[] { "rankno", "series", "priority", "state", "sent", "seconds" })
             if (!columns.Contains(name)) db.Run($"ALTER TABLE tasks ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0");
@@ -79,6 +79,8 @@ sealed partial class Store
         db.Run("CREATE TABLE IF NOT EXISTS labels(name TEXT PRIMARY KEY, color INTEGER NOT NULL)");
         db.Run("CREATE TABLE IF NOT EXISTS rules(id INTEGER PRIMARY KEY, start TEXT, cycle INTEGER, title TEXT, tag TEXT, priority INTEGER, alarm TEXT, stop TEXT, active INTEGER DEFAULT 1)");
         var ruleColumns = db.Run("PRAGMA table_info(rules)").Select(r => r[1]).ToArray();
+        if (!ruleColumns.Contains("createdAt"))
+            db.Run("ALTER TABLE rules ADD COLUMN createdAt TEXT NOT NULL DEFAULT ''");
         foreach (var field in new[] { "weekdays", "monthday" })
             if (!ruleColumns.Contains(field)) db.Run($"ALTER TABLE rules ADD COLUMN {field} INTEGER NOT NULL DEFAULT 0");
         db.Run("CREATE TABLE IF NOT EXISTS flags(kind TEXT, ref INTEGER, removed INTEGER DEFAULT 0, star INTEGER DEFAULT 0, PRIMARY KEY(kind,ref))");
@@ -138,7 +140,7 @@ sealed partial class Store
         var month = CalendarMath.First(day);
         if (filled.Contains(month)) return;
         using var db = new Sql(Database);
-        var rules = db.Run("SELECT id,start,cycle,title,tag,priority,alarm,stop,weekdays,monthday FROM rules WHERE active=1");
+        var rules = db.Run("SELECT id,start,cycle,title,tag,priority,alarm,stop,weekdays,monthday,createdAt FROM rules WHERE active=1");
         bool changed = false;
         if (rules.Count > 0)
         {
@@ -151,9 +153,9 @@ sealed partial class Store
                 var end = from.AddDays(41);
                 foreach (var d in Dates(start, int.Parse(rule[2]), from, stop < end ? stop : end, int.Parse(rule[8]), int.Parse(rule[9])))
                 {
-                    db.Run(@"INSERT OR IGNORE INTO tasks(title,day,tag,priority,alarm,series,origin)
-                        SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE NOT EXISTS(SELECT 1 FROM omitted WHERE series=?6 AND origin=?7)",
-                        rule[3], Iso(d), rule[4], rule[5], rule[6], rule[0], Iso(d));
+                    db.Run(@"INSERT OR IGNORE INTO tasks(title,day,tag,priority,alarm,series,origin,createdAt)
+                        SELECT ?1,?2,?3,?4,?5,?6,?7,?8 WHERE NOT EXISTS(SELECT 1 FROM omitted WHERE series=?6 AND origin=?7)",
+                        rule[3], Iso(d), rule[4], rule[5], rule[6], rule[0], Iso(d), rule[10]);
                     if (db.Run("SELECT changes()")[0][0] == "1") changed = true;
                 }
             }
@@ -188,10 +190,14 @@ sealed partial class Store
         var priorColor = single && creating && tag != "" ?
             db.Run("SELECT color FROM labels WHERE name=?", tag).FirstOrDefault() : null;
         long series = 0;
+        // Repeating occurrences inherit the time the user scheduled them, never the time a month is opened.
+        var created = creating ? CreationStamp() : null;
         if (repeat > 0)
         {
-            db.Run("INSERT INTO rules(start,cycle,title,tag,priority,alarm,stop,weekdays,monthday) VALUES(?,?,?,?,?,?,?,?,?)",
-                Iso(start), repeat, title, tag, priority, alarm, stop.HasValue ? Iso(stop.Value) : "", weekdays, monthDay);
+            if (replaceFuture)
+                created = db.Run("SELECT createdAt FROM tasks WHERE id=?", id).Single()[0];
+            db.Run("INSERT INTO rules(start,cycle,title,tag,priority,alarm,stop,weekdays,monthday,createdAt) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                Iso(start), repeat, title, tag, priority, alarm, stop.HasValue ? Iso(stop.Value) : "", weekdays, monthDay, created ?? CreationStamp());
             series = db.Last;
         }
         if (replaceFuture)
@@ -199,7 +205,7 @@ sealed partial class Store
         if (tag != "") db.Run("INSERT OR REPLACE INTO labels(name,color) VALUES(?,?)", tag, color);
         if (id == 0)
         {
-            db.Run("INSERT INTO tasks(title,day) VALUES(?,?)", title, Iso(day));
+            db.Run("INSERT INTO tasks(title,day,createdAt) VALUES(?,?,?)", title, Iso(day), created);
             id = db.Last;
         }
         db.Run(@"UPDATE tasks SET title=?,day=?,tag=?,priority=?,state=?,due=?,alarm=?,

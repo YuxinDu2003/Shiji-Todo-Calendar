@@ -16,3 +16,13 @@ jobs:
         run: bash build.sh
       - name: 编译 Windows 界面测试
         run: .build/sdk/dotnet build tests-wpf -c Release --disable-build-servers
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 在 Windows 上运行窗口交互、布局和主题测试
+        run: dotnet run --project tests-wpf -c Release --disable-build-servers
