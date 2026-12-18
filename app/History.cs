@@ -31,7 +31,7 @@ sealed partial class Store
     static Action<Sql> PreviousTask(Sql db, long id, string label, string title, DateTime day,
         int priority, int state, DateTime? due, string alarm, int color)
     {
-        var row = db.Run("SELECT title,day,tag,priority,state,due,alarm,sent,done FROM tasks WHERE id=?", id).Single();
+        var row = db.Run("SELECT title,day,tag,priority,state,due,alarm,sent,done,rankno FROM tasks WHERE id=?", id).Single();
         var oldColor = db.Run("SELECT color FROM labels WHERE name=?", label).FirstOrDefault();
         if (row[0] == title && row[1] == Iso(day) && row[2] == label && row[3] == priority.ToString() &&
             (row[8] == "1" ? state == 2 : row[4] == state.ToString()) && row[5] == (due.HasValue ? Iso(due.Value) : "") &&
@@ -40,8 +40,8 @@ sealed partial class Store
         return connection =>
         {
             connection.Run(@"UPDATE tasks SET title=?,day=?,tag=?,priority=?,state=?,due=?,alarm=?,
-                sent=CASE WHEN day=? AND alarm=? THEN sent ELSE ? END,done=? WHERE id=?",
-                row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[1], row[6], row[7], row[8], id);
+                sent=CASE WHEN day=? AND alarm=? THEN sent ELSE ? END,done=?,rankno=? WHERE id=?",
+                row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[1], row[6], row[7], row[8], row[9], id);
             if (oldColor != null) connection.Run("UPDATE labels SET color=? WHERE name=?", oldColor[0], label);
             else if (label != "") connection.Run(@"DELETE FROM labels WHERE name=?
                 AND NOT EXISTS(SELECT 1 FROM tasks WHERE tag=?) AND NOT EXISTS(SELECT 1 FROM rules WHERE tag=?)",

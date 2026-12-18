@@ -209,8 +209,10 @@ sealed partial class Store
             id = db.Last;
         }
         db.Run(@"UPDATE tasks SET title=?,day=?,tag=?,priority=?,state=?,due=?,alarm=?,
+            rankno=CASE WHEN day=? THEN rankno ELSE 0 END,
             sent=CASE WHEN day=? AND alarm=? THEN sent ELSE 0 END,done=? WHERE id=?",
-            title, Iso(day), tag, priority, state, due.HasValue ? Iso(due.Value) : "", alarm, Iso(day), alarm, state == 2 ? 1 : 0, id);
+            title, Iso(day), tag, priority, state, due.HasValue ? Iso(due.Value) : "", alarm,
+            Iso(day), Iso(day), alarm, state == 2 ? 1 : 0, id);
         if (series > 0 || replaceFuture)
             db.Run("UPDATE tasks SET series=?,origin=? WHERE id=?", series, series == 0 ? "" : Iso(day), id);
         db.Run("COMMIT");

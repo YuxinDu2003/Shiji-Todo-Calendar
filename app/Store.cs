@@ -100,7 +100,9 @@ class Todo
         3 => $"每月 {MonthDay} 日",
         _ => Cycles[Cycle]
     };
-    public string Details => string.Join("   ", new[] { Tag, Status, Priorities[Priority] + "优先级", Cycle > 0 ? Frequency : "", string.IsNullOrEmpty(Alarm) ? "" : "提醒 " + Alarm, Due != "" ? "截止 " + Due : "", Seconds > 0 ? "专注 " + TimeSpan.FromSeconds(Seconds).ToString(@"hh\:mm\:ss") : "" }.Where(v => v != ""));
+    public static string FocusDuration(int seconds) =>
+        $"{seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}";
+    public string Details => string.Join("   ", new[] { Tag, Status, Priorities[Priority] + "优先级", Cycle > 0 ? Frequency : "", string.IsNullOrEmpty(Alarm) ? "" : "提醒 " + Alarm, Due != "" ? "截止 " + Due : "", Seconds > 0 ? "专注 " + FocusDuration(Seconds) : "" }.Where(v => v != ""));
     public List<Memo> Notes = new();
 }
 
@@ -347,7 +349,8 @@ sealed partial class Store
         using var db = new Sql(Database);
         string d = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         if (id == 0) db.Run("INSERT INTO tasks(title,day,createdAt) VALUES(?,?,?)", title.Trim(), d, CreationStamp());
-        else db.Run("UPDATE tasks SET title=?,day=? WHERE id=?", title.Trim(), d, id);
+        else db.Run(@"UPDATE tasks SET title=?,day=?,rankno=CASE WHEN day=? THEN rankno ELSE 0 END,
+            sent=CASE WHEN day=? THEN sent ELSE 0 END WHERE id=?", title.Trim(), d, d, d, id);
         return id == 0 ? db.Last : id;
     }
     public void Toggle(long id)

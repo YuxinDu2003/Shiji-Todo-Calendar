@@ -97,6 +97,35 @@ static class LayoutCheck
         Console.WriteLine("PASS Windows detail minimize, restore and owner input");
     }
 
+    static void CheckAlarmPaste(Window host)
+    {
+        var alarm = new Home.AlarmField("09:00");
+        host.Content = alarm.View;
+        host.UpdateLayout();
+        IEnumerable<TextBox> Inputs(DependencyObject node)
+        {
+            if (node is TextBox input) yield return input;
+            else foreach (var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>())
+                foreach (var box in Inputs(child)) yield return box;
+        }
+        var fields = Inputs(alarm.View).ToArray();
+        void Paste(int index, string text, string expected)
+        {
+            var data = new DataObject(DataFormats.UnicodeText, text);
+            var e = new DataObjectPastingEventArgs(data, false, DataFormats.UnicodeText);
+            fields[index].RaiseEvent(e);
+            Check(e.CommandCancelled && alarm.Value == expected, "粘贴提醒时间错误 " + text);
+        }
+        Paste(0, "18:35", "18:35");
+        Paste(1, "7：08", "07:08");
+        Paste(0, "2359", "23:59");
+        Paste(0, "24:00", "23:59");
+        Paste(1, "02:61", "23:59");
+        Paste(0, "a", "23:59");
+        Paste(1, "6", "23:06");
+        Console.WriteLine("PASS Windows reminder paste");
+    }
+
     [STAThread]
     static void Main()
     {
@@ -106,6 +135,7 @@ static class LayoutCheck
         try
         {
             CheckDetailMinimize(host);
+            CheckAlarmPaste(host);
             foreach (bool small in new[] { false, true })
             foreach (bool done in new[] { false, true })
             {

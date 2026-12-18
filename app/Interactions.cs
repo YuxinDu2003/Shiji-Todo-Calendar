@@ -102,7 +102,7 @@ partial class Home
                     tray.ShowBalloonTip(5000, "专注完成", "休息一下吧。", Forms.ToolTipIcon.Info);
                 }
             }
-            clock.Text = TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss");
+            clock.Text = Todo.FocusDuration(seconds);
         }
         mode.SelectionChanged += (_, _) => ShowClock();
         toggle = Btn("开始", () =>

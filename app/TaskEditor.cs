@@ -10,7 +10,7 @@ namespace Shiji;
 
 partial class Home
 {
-    sealed class AlarmField
+    internal sealed class AlarmField
     {
         readonly TextBox hour, minute;
         bool enabled;
@@ -41,9 +41,35 @@ partial class Home
                     if (text.Length > 2) text = e.Text;
                     field.Text = text;
                     field.CaretIndex = text.Length;
-                    if (field == hour && text.Length == 2 && int.Parse(text) < max)
+                    if (field == hour && text.Length == 2 && int.TryParse(text, out int h) && h < max)
                     { minute.Focus(); minute.SelectAll(); }
                 };
+                // Handle the entire paste before MaxLength can silently drop the minutes.
+                DataObject.AddPastingHandler(field, (_, e) =>
+                {
+                    e.CancelCommand();
+                    if (!(e.DataObject.GetData(DataFormats.UnicodeText) is string raw)) return;
+                    var text = raw.Trim().Replace('：', ':');
+                    if (text.Length <= 2)
+                    {
+                        if (text.Length > 0 && text.All(c => c >= '0' && c <= '9') &&
+                            int.TryParse(text, out int n) && n < max)
+                        {
+                            field.Text = n.ToString("00");
+                            field.SelectAll();
+                        }
+                        return;
+                    }
+                    if (text.Length == 4 && !text.Contains(':')) text = text.Insert(2, ":");
+                    var pair = text.Split(':');
+                    if (pair.Length != 2 || pair[1].Length != 2) return;
+                    string time;
+                    try { time = Store.ClockTime(pair[0], pair[1]); }
+                    catch (ArgumentException) { return; }
+                    hour.Text = time.Substring(0, 2);
+                    minute.Text = time.Substring(3);
+                    field.SelectAll();
+                });
                 field.LostKeyboardFocus += (_, _) =>
                 {
                     if (field.Text.Length == 1 && char.IsDigit(field.Text[0])) field.Text = "0" + field.Text;

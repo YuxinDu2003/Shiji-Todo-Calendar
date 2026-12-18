@@ -23,6 +23,8 @@ try
     opt.Save(s.Settings); opt.Save(s.Settings);
     Check(Options.Load(s.Settings).Layout == 2, "记忆单独待办视图");
     var date = new DateTime(2024, 2, 29);
+    Check(Todo.FocusDuration(0) == "00:00:00" && Todo.FocusDuration(1500) == "00:25:00" &&
+        new Todo { Seconds = 25 * 3600 + 123 }.Details.Contains("专注 25:02:03"), "专注总时长超过一天仍显示累计小时数");
     var light = new Options { Theme = 2 };
     Check(light.ThemeAt(date.AddHours(6).AddSeconds(-1)) == 4 &&
         light.ThemeAt(date.AddHours(6)) == 2 && light.ThemeAt(date.AddHours(18).AddSeconds(-1)) == 2 &&
@@ -479,6 +481,18 @@ try
             order.RemovedTasks.Single().Notes.Single().Body == "新建后的记录" && order.RemovedTasks.Single().Seconds == 78 &&
             order.Tags["日常"] == 1, "撤销普通新建移到回收站，保留关联数据和原标签颜色");
         Check(order.Undo() && !order.Items.Single(t => t.Id == morningId).Done, "新建普通待办后仍可继续撤销之前的操作");
+        var tomorrow = date.AddDays(1);
+        var a = order.SaveTask(0, "明天第二项", tomorrow);
+        var b = order.SaveTask(0, "明天第一项", tomorrow);
+        order.Reload();
+        order.Move(b, tomorrow, a); order.Reload();
+        order.Move(fourth, date, morningId); order.Reload();
+        var arranged = Sequence(order);
+        order.Plan(fourth, "晚安", tomorrow, "", 0, 0, 0, "", null, 0, null);
+        order.Reload();
+        Check(order.Items.Where(t => t.Day == tomorrow).Select(t => t.Id).SequenceEqual(new[] { b, a, fourth }),
+            "编辑改期不挤占另一天已排好的位置");
+        Check(order.Undo() && Sequence(order).SequenceEqual(arranged), "撤销改期回到原来的手动排序位置");
     }
     {
         var book = new Store(Path.Combine(root, "顺延与撤销"));
